@@ -1,4 +1,4 @@
-package com.example.memorymart // TODO: change to your app's package name
+package jp.ac.memorymart.data.api
 
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
@@ -207,15 +207,42 @@ object MemoryApi {
         }
     }
 
-    // Signs in anonymously the first time, then returns a fresh login token
+    /**
+     * Uses the account the person signed in with (AuthRepository / Firebase Authentication).
+     * Does not sign in anonymously: an anonymous user would make the app show a guest as logged in.
+     * Callers check [isSignedIn] first.
+     */
+    fun isSignedIn(): Boolean = FirebaseAuth.getInstance().currentUser != null
+
     private suspend fun idToken(): String {
-        val auth = FirebaseAuth.getInstance()
-        val user = auth.currentUser
-            ?: auth.signInAnonymously().await().user
-            ?: throw IllegalStateException("Firebase sign-in failed")
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw MemoryApiException(401, "Not signed in")
         return user.getIdToken(false).await().token
             ?: throw IllegalStateException("Could not get Firebase token")
     }
+
+    /** Downloads a short-lived link (from [getDownloadLinks]) into [dest]. NO Authorization header here. */
+    suspend fun download(url: String, dest: File) {
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(url).get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw MemoryApiException(response.code, "Download failed (HTTP ${response.code})")
+                }
+                val body = response.body ?: throw MemoryApiException(response.code, "Empty download")
+                dest.parentFile?.mkdirs()
+                val partial = File(dest.path + ".part")
+                partial.outputStream().use { out -> body.byteStream().copyTo(out) }
+                if (!partial.renameTo(dest)) {
+                    partial.delete()
+                    throw MemoryApiException(0, "Could not save download")
+                }
+            }
+        }
+    }
+
+    /** Step 3 for one file only (the market has photos but no audio). */
+    suspend fun uploadFile(url: String, file: File, contentType: String) = upload(url, file, contentType)
 
     // Sends one request to the backend with the login token attached
     private suspend fun call(method: String, path: String, body: RequestBody? = null): JSONObject {

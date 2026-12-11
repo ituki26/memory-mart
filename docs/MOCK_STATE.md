@@ -339,3 +339,17 @@
 - `drawable-nodpi/logo_memory_mart.png` は1511×1041px。完全に透明な外周は左184px、上204px、右166px、下278px。紹介では画像枠の下の余白を0dpとしても、幅160dpでロゴの図柄の下に約29dpの透明域が残る。両画面のロゴ下の余白は引き続き `BrandBlock` の `logoGap` で指定する。
 - 入店の通常・幅320dp・高さ560dp・フォント1.3倍と、紹介ヒーローの通常・幅320dp・フォント1.3倍を個別のプレビューで確認できる。
 
+
+# MemoryApi の組み込み
+
+`data/api/MemoryApi.kt`（Azure のバックエンド）を、マーケットの投稿に接続した。AGENTS.md 第12章の「ネットワーク・新規依存を追加しない」に対して、制作者の指示で例外とする。
+
+- `data/repository/ApiPostRepository.kt`：`InMemoryPostRepository` を包む `PostRepository`。`AppGraph.posts` はこれを返す。
+  - フィード・引っ張って更新：`listMemories()`、`listCategories()`、写真は `getDownloadLinks()` から `cacheDir/api_photos/` に保存して表示。
+  - 出品：画面にはすぐ出し、裏で `createMemory()`（`visibility = "public"`）と、サムネイル（無ければ最初の写真）を `requestUploadUrls()` で写真だけアップロード。音声が無いので `verifyMemory()`・`saveMemory()` は使わない。
+  - 削除：サーバー上の記憶は `deleteMemory()` が成功したときだけ消す。
+  - いいね・コメント・お知らせは従来どおりインメモリ（API に該当機能が無い）。`searchMemories()` は未使用（検索はフィードに入った記憶を端末内で検索する）。
+- ログイン中（Firebase 有効かつ `currentUser` あり）だけ API を使う。ゲストは従来のサンプルだけ。ログイン・ログアウトで再読み込みする。
+- `MemoryApi.kt` の変更：パッケージを `jp.ac.memorymart.data.api` に。匿名ログインをやめ、ログイン中のアカウントのトークンを使う（匿名ユーザーだと、ゲストがログイン中に見えるため）。`isSignedIn()`、`download()`、`uploadFile()` を追加。
+- `data/api/ApiMemoryMapper.kt`：API の記憶を `MarketPost` に変換。投稿IDは `api-<memoryId>`。カテゴリは名前（飲み物／スナック／缶詰／お届け、または英語）で、合わなければ一覧の順で4つの棚に対応させる。図案は棚の中から memoryId で決める。
+- 依存：OkHttp 4.12.0 を追加（Android Studio で Sync が必要）。

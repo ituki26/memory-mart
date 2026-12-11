@@ -41,6 +41,39 @@ class InMemoryPostRepository(
         }
     }
 
+    /**
+     * Replaces every post that came from the server (ids from [isRemote]) with [remote].
+     * Likes and comments made in this session stay with posts that are still on the server.
+     */
+    internal fun replaceRemotePosts(remote: List<Pair<MarketPost, UserMemory>>, isRemote: (String) -> Boolean) {
+        synchronized(photoOwnership) {
+            val previous = state.getAndUpdate { current ->
+                val incoming = remote.filter { (post, _) -> current.posts.none { it.id == post.id && !isRemote(it.id) } }
+                val ids = incoming.map { it.first.id }.toSet()
+                val gone = current.posts.map { it.id }.filter { isRemote(it) && it !in ids }.toSet()
+                val added = incoming.map { (post, _) ->
+                    val old = current.posts.firstOrNull { it.id == post.id }
+                    post.withCurrentSeller(current.me).copy(
+                        likeCount = old?.likeCount ?: post.likeCount,
+                        commentCount = current.commentsByPost[post.id].orEmpty().size,
+                        thumbnail = post.thumbnail ?: old?.thumbnail,
+                    )
+                }
+                current.copy(
+                    posts = (current.posts.filterNot { isRemote(it.id) } + added).sortedByDescending { it.postedAtMillis },
+                    likedIds = current.likedIds - gone,
+                    commentsByPost = current.commentsByPost - gone,
+                    recordsByPost = current.recordsByPost.filterKeys { !isRemote(it) } +
+                        incoming.associate { (post, record) -> post.id to record },
+                    refreshVersion = current.refreshVersion + 1,
+                )
+            }
+            val retained = state.value.posts.flatMap { it.localPhotoFiles() }.toSet()
+            previous.posts.filter { isRemote(it.id) }.flatMap { it.localPhotoFiles() }
+                .filterNot { it in retained }.forEach { it.delete() }
+        }
+    }
+
     override fun getPost(id: String): MarketPost? = state.value.posts.firstOrNull { it.id == id }
 
     override fun addPost(post: MarketPost, record: UserMemory): Boolean = synchronized(photoOwnership) {
