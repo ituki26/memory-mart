@@ -207,16 +207,13 @@ object MemoryApi {
         }
     }
 
-    /**
-     * Uses the account the person signed in with (AuthRepository / Firebase Authentication).
-     * Does not sign in anonymously: an anonymous user would make the app show a guest as logged in.
-     * Callers check [isSignedIn] first.
-     */
-    fun isSignedIn(): Boolean = FirebaseAuth.getInstance().currentUser != null
-
+    // Uses the signed-in account; signs in anonymously the first time if nobody is signed in.
+    // The app treats anonymous users as guests (see FirebaseAuthRepository).
     private suspend fun idToken(): String {
-        val user = FirebaseAuth.getInstance().currentUser
-            ?: throw MemoryApiException(401, "Not signed in")
+        val auth = FirebaseAuth.getInstance()
+        val user = auth.currentUser
+            ?: auth.signInAnonymously().await().user
+            ?: throw IllegalStateException("Firebase sign-in failed")
         return user.getIdToken(false).await().token
             ?: throw IllegalStateException("Could not get Firebase token")
     }

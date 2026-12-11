@@ -25,16 +25,16 @@ class FirebaseAuthRepository(
     private val users: FirestoreUserDirectory = FirestoreUserDirectory(),
 ) : AuthRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _currentUser = MutableStateFlow(auth.currentUser?.toAuthUser())
+    private val _currentUser = MutableStateFlow(auth.currentUser.toAuthUserOrGuest())
     override val currentUser: StateFlow<AuthUser?> = _currentUser.asStateFlow()
 
     private val listener = FirebaseAuth.AuthStateListener { firebase ->
-        _currentUser.value = firebase.currentUser?.toAuthUser()
+        _currentUser.value = firebase.currentUser.toAuthUserOrGuest()
     }
 
     init {
         auth.addAuthStateListener(listener)
-        auth.currentUser?.let(::rememberUser)
+        auth.currentUser?.takeUnless { it.isAnonymous }?.let(::rememberUser)
     }
 
     override suspend fun signUp(email: String, password: String, displayName: String): AuthCall {
@@ -48,7 +48,7 @@ class FirebaseAuthRepository(
                 current.updateProfile(request).await()
             }
             publish()
-            auth.currentUser?.let(::rememberUser)
+            auth.currentUser?.takeUnless { it.isAnonymous }?.let(::rememberUser)
         }
     }
 
@@ -57,7 +57,7 @@ class FirebaseAuthRepository(
         return runAuth {
             auth.signInWithEmailAndPassword(email.trim(), password).await()
             publish()
-            auth.currentUser?.let(::rememberUser)
+            auth.currentUser?.takeUnless { it.isAnonymous }?.let(::rememberUser)
         }
     }
 
@@ -84,7 +84,7 @@ class FirebaseAuthRepository(
     }
 
     private fun publish() {
-        _currentUser.value = auth.currentUser?.toAuthUser()
+        _currentUser.value = auth.currentUser.toAuthUserOrGuest()
     }
 
     private fun rememberUser(user: FirebaseUser) {
@@ -105,6 +105,9 @@ class FirebaseAuthRepository(
         }
     }
 }
+
+/** MemoryApi signs guests in anonymously for its token; the app still shows them as guests. */
+private fun FirebaseUser?.toAuthUserOrGuest(): AuthUser? = this?.takeUnless { it.isAnonymous }?.toAuthUser()
 
 private fun FirebaseUser.toAuthUser(): AuthUser {
     return AuthUser(

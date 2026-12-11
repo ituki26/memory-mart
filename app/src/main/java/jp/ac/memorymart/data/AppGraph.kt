@@ -3,7 +3,6 @@ package jp.ac.memorymart.data
 import android.content.Context
 import java.io.File
 import jp.ac.memorymart.R
-import jp.ac.memorymart.data.api.MemoryApi
 import jp.ac.memorymart.data.auth.AuthCurrentUserProvider
 import jp.ac.memorymart.data.auth.AuthRepository
 import jp.ac.memorymart.data.auth.CurrentUserProvider
@@ -58,7 +57,7 @@ object AppGraph {
             local = marketStore,
             photoCacheDir = File(appCacheDir, "api_photos"),
             communitySeller = Seller(id = "api-community", displayName = communityName, bio = ""),
-            enabled = { firebaseEnabled && MemoryApi.isSignedIn() },
+            enabled = { firebaseEnabled },
         ).also { repo ->
             // Load the server's memories at start and whenever the signed-in account changes.
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

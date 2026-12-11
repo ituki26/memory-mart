@@ -349,7 +349,8 @@
   - 出品：画面にはすぐ出し、裏で `createMemory()`（`visibility = "public"`）と、サムネイル（無ければ最初の写真）を `requestUploadUrls()` で写真だけアップロード。音声が無いので `verifyMemory()`・`saveMemory()` は使わない。
   - 削除：サーバー上の記憶は `deleteMemory()` が成功したときだけ消す。
   - いいね・コメント・お知らせは従来どおりインメモリ（API に該当機能が無い）。`searchMemories()` は未使用（検索はフィードに入った記憶を端末内で検索する）。
-- ログイン中（Firebase 有効かつ `currentUser` あり）だけ API を使う。ゲストは従来のサンプルだけ。ログイン・ログアウトで再読み込みする。
-- `MemoryApi.kt` の変更：パッケージを `jp.ac.memorymart.data.api` に。匿名ログインをやめ、ログイン中のアカウントのトークンを使う（匿名ユーザーだと、ゲストがログイン中に見えるため）。`isSignedIn()`、`download()`、`uploadFile()` を追加。
+- Firebase が有効なら、ゲストでも API を使う。ログインしていないときは `MemoryApi` が匿名ログインしてトークンを得る（元のファイルの動作）。`FirebaseAuthRepository` は匿名ユーザーをゲストとして扱い（`currentUser` は null、Firestore のユーザー記録もしない）、画面はログイン前のまま。ログイン・ログアウトで再読み込みする。
+- `MemoryApi.kt` の変更：パッケージを `jp.ac.memorymart.data.api` に。`download()`、`uploadFile()` を追加。
+- Logcat のタグ `MemoryApiSync` に、各段階の成否と HTTP ステータスだけを出す（記憶の本文・ID・トークンは出さない）。
 - `data/api/ApiMemoryMapper.kt`：API の記憶を `MarketPost` に変換。投稿IDは `api-<memoryId>`。カテゴリは名前（飲み物／スナック／缶詰／お届け、または英語）で、合わなければ一覧の順で4つの棚に対応させる。図案は棚の中から memoryId で決める。
 - 依存：OkHttp 4.12.0 を追加（Android Studio で Sync が必要）。

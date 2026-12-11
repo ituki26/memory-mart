@@ -1,11 +1,13 @@
 package jp.ac.memorymart.data.repository
 
+import android.util.Log
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import jp.ac.memorymart.data.api.ApiCategoryMap
 import jp.ac.memorymart.data.api.ApiMemoryMapper
 import jp.ac.memorymart.data.api.ApiPostIds
 import jp.ac.memorymart.data.api.MemoryApi
+import jp.ac.memorymart.data.api.MemoryApiException
 import jp.ac.memorymart.data.memory.UserMemory
 import jp.ac.memorymart.data.model.MarketPost
 import jp.ac.memorymart.data.model.MemoryPhoto
@@ -27,8 +29,9 @@ import kotlinx.coroutines.sync.withLock
  * - 削除: [MemoryApi.deleteMemory] for posts that are on the server.
  * - Likes and comments stay in memory (the API has no endpoints for them).
  *
- * Only used while someone is signed in; guests see the sample market as before.
- * Nothing about the memories or tokens is logged.
+ * Needs Firebase (google-services.json); guests get an anonymous token inside MemoryApi.
+ * Logcat (tag MemoryApiSync) shows each step and HTTP status codes only:
+ * never the memory text, ids of people, or tokens.
  */
 internal class ApiPostRepository(
     private val local: InMemoryPostRepository,
@@ -45,7 +48,11 @@ internal class ApiPostRepository(
 
     override fun addPost(post: MarketPost, record: UserMemory): Boolean {
         if (!local.addPost(post, record)) return false
-        if (enabled()) scope.launch { upload(post, record) }
+        if (enabled()) {
+            scope.launch { upload(post, record) }
+        } else {
+            Log.w(TAG, "post: not sent, Firebase is not set up (app/google-services.json missing)")
+        }
         return true
     }
 
@@ -59,9 +66,11 @@ internal class ApiPostRepository(
             if (post.seller.id != local.currentSeller.id) return false
             try {
                 MemoryApi.deleteMemory(memoryId)
+                Log.i(TAG, "delete: OK")
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w(TAG, "delete: failed (${error.describe()})")
                 return false
             }
             uploaded.remove(id)
@@ -81,6 +90,7 @@ internal class ApiPostRepository(
     /** Loads the server's memories into the feed. Failures leave the feed as it is. */
     suspend fun sync() {
         if (!enabled()) {
+            Log.w(TAG, "sync: skipped, Firebase is not set up (app/google-services.json missing)")
             local.replaceRemotePosts(emptyList(), ::isServerPost)
             return
         }
@@ -96,10 +106,12 @@ internal class ApiPostRepository(
                         ApiMemoryMapper.toPost(memory, map, local.currentSeller, communitySeller, photo, now)
                     }
                 local.replaceRemotePosts(items, ::isServerPost)
+                Log.i(TAG, "sync: OK, ${items.size} memories")
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // Offline, signed out or server error: keep showing what we have.
+            } catch (error: Exception) {
+                // Offline or server error: keep showing what we have.
+                Log.w(TAG, "sync: failed (${error.describe()})")
             }
         }
     }
@@ -107,7 +119,9 @@ internal class ApiPostRepository(
     private fun isServerPost(id: String) = ApiPostIds.memoryIdOf(id) != null
 
     private suspend fun categoryMap(): ApiCategoryMap =
-        categories ?: ApiCategoryMap(MemoryApi.listCategories()).also { categories = it }
+        categories ?: MemoryApi.listCategories().let { list ->
+            ApiCategoryMap(list).also { if (list.isNotEmpty()) categories = it }
+        }
 
     private suspend fun cachedPhoto(memoryId: String): File? {
         val file = File(photoCacheDir, "$memoryId.jpg")
@@ -118,14 +132,20 @@ internal class ApiPostRepository(
             file
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "photo download: failed (${error.describe()})")
             null
         }
     }
 
     private suspend fun upload(post: MarketPost, record: UserMemory) {
         try {
-            val categoryId = categoryMap().idOf(record.category) ?: return
+            Log.i(TAG, "post: sending")
+            val categoryId = categoryMap().idOf(record.category)
+            if (categoryId == null) {
+                Log.w(TAG, "post: not sent, the server returned no categories")
+                return
+            }
             val content = listOfNotNull(record.summary, record.background).joinToString("\n\n")
             val memoryId = MemoryApi.createMemory(
                 title = record.title,
@@ -136,6 +156,7 @@ internal class ApiPostRepository(
                 visibility = "public",
             )
             uploaded[post.id] = memoryId
+            Log.i(TAG, "post: created on the server")
             if (local.getPost(post.id) == null) {
                 // Deleted while uploading.
                 runCatching { MemoryApi.deleteMemory(memoryId) }
@@ -147,15 +168,22 @@ internal class ApiPostRepository(
             if (photo != null) {
                 val (photoUrl, _) = MemoryApi.requestUploadUrls(memoryId)
                 MemoryApi.uploadFile(photoUrl, photo, "image/jpeg")
+                Log.i(TAG, "post: photo uploaded")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "post: failed (${error.describe()})")
             // The post stays in the app for this session even if the server could not take it.
         }
     }
 
+    /** Status code and error type only: server messages could echo what was posted. */
+    private fun Exception.describe(): String =
+        if (this is MemoryApiException) "HTTP $statusCode" else this::class.java.simpleName
+
     private companion object {
+        const val TAG = "MemoryApiSync"
         const val MIN_REFRESH_MILLIS = 600L
     }
 }
