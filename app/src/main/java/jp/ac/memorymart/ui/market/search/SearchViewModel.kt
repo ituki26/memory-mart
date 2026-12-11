@@ -10,6 +10,7 @@ import jp.ac.memorymart.domain.PostSearchEngine
 import jp.ac.memorymart.domain.SearchFilter
 import jp.ac.memorymart.domain.SearchQueryNormalizer
 import jp.ac.memorymart.domain.SearchSort
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -40,6 +41,11 @@ internal class SearchViewModel(
     private val engine: PostSearchEngine,
 ) : ViewModel() {
     private var currentPosts = posts.feed.value.posts
+
+    /** The server's matches (MemoryApi.searchMemories) for [serverQuery], or null to match on the device. */
+    private var serverQuery: Pair<String, MemoryCategory?>? = null
+    private var serverIds: Set<String>? = null
+    private var serverSearch: Job? = null
     private val state = MutableStateFlow(
         SearchUiState(
             history = history.history.value,
@@ -79,6 +85,7 @@ internal class SearchViewModel(
         if (SearchQueryNormalizer.normalize(query).isEmpty()) return false
         history.add(query)
         state.update { derive(it.copy(query = query.trim(), mode = SearchMode.RESULTS)) }
+        searchServer()
         return true
     }
 
@@ -90,6 +97,22 @@ internal class SearchViewModel(
 
     fun applyFilter(filter: SearchFilter) {
         state.update { derive(it.copy(filter = filter)) }
+        searchServer()
+    }
+
+    /** Asks the server (MemoryApi.searchMemories); one category is passed on as its categoryId. */
+    private fun searchServer() {
+        val current = state.value
+        if (current.mode != SearchMode.RESULTS || current.query.isBlank()) return
+        val key = current.query to current.filter.categories.singleOrNull()
+        if (key == serverQuery && serverSearch?.isActive == true) return
+        serverSearch?.cancel()
+        serverSearch = viewModelScope.launch {
+            val ids = posts.searchServer(key.first, key.second)
+            serverQuery = key
+            serverIds = ids
+            state.update { derive(it) }
+        }
     }
 
     fun setSort(sort: SearchSort) {
@@ -128,7 +151,14 @@ internal class SearchViewModel(
             matches = emptyList(),
         )
         SearchMode.RESULTS -> {
-            val matches = engine.matchingPosts(currentPosts, state.query)
+            val server = serverIds?.takeIf { serverQuery?.first == state.query }
+            val matches = if (server == null || state.query.isBlank()) {
+                engine.matchingPosts(currentPosts, state.query)
+            } else {
+                // Server posts follow searchMemories; the samples are matched on the device.
+                val (fromServer, onDevice) = currentPosts.partition { posts.isServerPost(it.id) }
+                engine.matchingPosts(onDevice, state.query) + fromServer.filter { it.id in server }
+            }
             state.copy(
                 suggestions = emptyList(),
                 matches = matches,

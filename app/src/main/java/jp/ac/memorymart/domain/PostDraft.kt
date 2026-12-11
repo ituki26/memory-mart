@@ -8,6 +8,7 @@ import jp.ac.memorymart.data.model.MarketPost
 import jp.ac.memorymart.data.model.MemoryCategory
 import jp.ac.memorymart.data.model.MemoryPhoto
 import jp.ac.memorymart.data.model.PackageMotif
+import jp.ac.memorymart.data.model.PostAudio
 import jp.ac.memorymart.data.model.Seller
 
 internal enum class DraftField(val limit: Int, val multiline: Boolean = false) {
@@ -34,6 +35,8 @@ internal data class PostDraft(
     val photos: List<MemoryPhoto> = emptyList(),
     val processing: Boolean = false,
     val thumbnail: MemoryPhoto? = null,
+    /** Sent with the photo through MemoryApi.saveMemory. */
+    val audio: PostAudio? = null,
 ) {
     val missingItem: RequiredDraftItem?
         get() = when {
@@ -47,7 +50,7 @@ internal data class PostDraft(
 
     val canSubmit: Boolean get() = missingItem == null && !processing && photos.size <= MAX_POST_PHOTOS
     val hasInput: Boolean get() = category != null || fields.values.any { it.isNotEmpty() } ||
-        keywords.isNotEmpty() || thumbnail != null || photos.isNotEmpty() || handedOver ||
+        keywords.isNotEmpty() || thumbnail != null || photos.isNotEmpty() || audio != null || handedOver ||
         recordedMonth != currentMonth || processing
 
     val remainingPhotos: Int get() = (MAX_POST_PHOTOS - photos.size).coerceAtLeast(0)

@@ -1,5 +1,6 @@
 package jp.ac.memorymart.ui.components
 
+import android.media.MediaPlayer
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,8 +35,8 @@ import jp.ac.memorymart.R
 import jp.ac.memorymart.ui.theme.MartDimens
 
 /**
- * 音は出さない。ボタンは再生中の見た目に切り替わるだけ。
- * TODO: [audioUri] が入ったら、ここで実再生に差し替える。
+ * [audioUri]（端末内のファイルのパス）があれば、実際に再生する。
+ * 無ければ音は出さず、ボタンは再生中の見た目に切り替わるだけ。
  */
 @Composable
 fun AudioPlaceholder(
@@ -42,10 +44,30 @@ fun AudioPlaceholder(
     enabled: Boolean,
     showDemoLabel: Boolean,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") audioUri: String? = null,
+    audioUri: String? = null,
 ) {
     var playing by remember { mutableStateOf(false) }
     val active = enabled && playing
+    if (audioUri != null) {
+        DisposableEffect(audioUri, active) {
+            val player = if (active) {
+                try {
+                    MediaPlayer().apply {
+                        setDataSource(audioUri)
+                        setOnCompletionListener { playing = false }
+                        prepare()
+                        start()
+                    }
+                } catch (_: Exception) {
+                    playing = false
+                    null
+                }
+            } else {
+                null
+            }
+            onDispose { player?.release() }
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),

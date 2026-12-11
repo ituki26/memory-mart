@@ -187,7 +187,7 @@ fun MemoryDetailScreen(
                 AudioPlaceholder(
                     caption = memory.audioCaption,
                     enabled = true,
-                    showDemoLabel = true,
+                    showDemoLabel = memory.audioUri == null,
                     audioUri = memory.audioUri,
                 )
             }

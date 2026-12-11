@@ -79,6 +79,9 @@ internal fun PostDraftRoute(
     val multiplePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_POST_PHOTOS)) {
         model.onPickerResult(it, caption)
     }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        model.onAudioPicked(it)
+    }
     LaunchedEffect(model, context) {
         model.messages.collect { notice ->
             val message = notice.remaining?.let { context.getString(notice.message, it) }
@@ -98,6 +101,8 @@ internal fun PostDraftRoute(
         onOpenPhotos = { photoSheet = it },
         onRemoveThumbnail = model::removeThumbnail,
         onRemovePhoto = model::removePhoto,
+        onPickAudio = { audioPicker.launch("audio/*") },
+        onRemoveAudio = model::removeAudio,
         onCategory = model::selectCategory,
         onMotif = model::selectMotif,
         onEdit = model::edit,
@@ -161,6 +166,8 @@ private fun PostDraftScreen(
     onOpenPhotos: (PostPhotoTarget) -> Unit,
     onRemoveThumbnail: () -> Unit,
     onRemovePhoto: (MemoryPhoto) -> Unit,
+    onPickAudio: () -> Unit,
+    onRemoveAudio: () -> Unit,
     onCategory: (MemoryCategory) -> Unit,
     onMotif: (PackageMotif) -> Unit,
     onEdit: (DraftField, String) -> Unit,
@@ -188,6 +195,8 @@ private fun PostDraftScreen(
             verticalArrangement = Arrangement.spacedBy(PostFormStyle.gap),
         ) {
             PostPhotos(draft, onOpenPhotos, onRemoveThumbnail, onRemovePhoto)
+            HorizontalDivider()
+            PostAudioField(draft, onPickAudio, onRemoveAudio)
             HorizontalDivider()
             PostShelves(draft.category, draft.motif, onCategory, onMotif)
             HorizontalDivider()
@@ -259,6 +268,8 @@ private fun PostDraftPreview() {
             onOpenPhotos = {},
             onRemoveThumbnail = {},
             onRemovePhoto = {},
+            onPickAudio = {},
+            onRemoveAudio = {},
             onCategory = {},
             onMotif = {},
             onEdit = { _, _ -> },

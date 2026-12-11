@@ -326,7 +326,14 @@
     <string name="post_remove_keyword">「%1$s」を削除</string>
     <string name="post_price">価格</string>
     <string name="post_price_note">記憶に、値段はつけられない。</string>
-    <string name="post_mock_note">※ モックアップのため、出品した内容は、アプリを閉じると消えます。</string>
+    <string name="post_mock_note">※ 出品した記憶は、サーバーに保存されます。いいね・コメントは、アプリを閉じると消えます。</string>
+    <string name="post_audio">音声</string>
+    <string name="post_audio_label">VOICE</string>
+    <string name="post_audio_help">写真と一緒に添えると、記憶と一緒に保存されます。任意</string>
+    <string name="post_audio_pick">音声ファイルを選ぶ</string>
+    <string name="post_audio_added">音声を添えました</string>
+    <string name="post_audio_remove">音声を削除</string>
+    <string name="post_audio_error">音声を読み込めませんでした。</string>
     <string name="post_counter">%1$d/%2$d</string>
     <string name="post_missing_shelf">棚を選んでください</string>
     <string name="post_missing_title">題名を入力してください</string>
@@ -419,6 +426,8 @@
     <string name="market_all_comments">すべてのコメントを見る（%1$d）</string>
     <string name="market_write_comment">コメントを書く…</string>
     <string name="market_comment_me">あなた</string>
+    <!-- MemoryApi から届いた、ほかの人の記憶の出品者名。 -->
+    <string name="market_api_community_seller">MemoryMart の利用者</string>
     <string name="market_comment_delete">削除</string>
     <string name="market_comment_delete_description">コメントを削除</string>
     <string name="market_comment_delete_confirm">このコメントを削除しますか？</string>

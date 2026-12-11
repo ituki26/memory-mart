@@ -1,28 +1,23 @@
 package jp.ac.memorymart.ui.market.post
 
 import android.net.Uri
-import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.memorymart.MemoryApi
-import com.example.memorymart.MemoryApiException
 import java.io.IOException
 import jp.ac.memorymart.R
-import jp.ac.memorymart.data.memory.UserMemory
 import jp.ac.memorymart.data.model.MarketPost
 import jp.ac.memorymart.data.model.MemoryCategory
 import jp.ac.memorymart.data.model.MemoryPhoto
 import jp.ac.memorymart.data.model.PackageMotif
+import jp.ac.memorymart.data.model.PostAudio
 import jp.ac.memorymart.data.photo.PhotoStore
 import jp.ac.memorymart.data.repository.PostRepository
 import jp.ac.memorymart.domain.DraftField
 import jp.ac.memorymart.domain.PostDraft
 import jp.ac.memorymart.domain.PostPhotoTarget
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -171,44 +166,42 @@ internal class PostDraftViewModel(
     fun submit(): MarketPost? {
         if (finished) return null
         val (post, record) = draft.value.toPost(posts.currentSeller) ?: return null
-        if (!posts.addPost(post, record)) return null
+        if (!posts.addPostWithAudio(post, record, draft.value.audio)) return null
         finished = true
-        sendToMemoryApi(record)
         return post
     }
 
-    /**
-     * Sends the new memory to the server with [MemoryApi.listCategories] and [MemoryApi.createMemory].
-     * Runs outside viewModelScope, because this screen closes right after 出品.
-     * Logcat shows the step and status only, never the memory text.
-     */
-    private fun sendToMemoryApi(record: UserMemory) {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+    fun onAudioPicked(uri: Uri?) {
+        if (uri == null || finished || draft.value.processing) return
+        draft.update { it.copy(processing = true) }
+        viewModelScope.launch {
+            var imported: PostAudio? = null
             try {
-                val categories = MemoryApi.listCategories()
-                val shelfName = ShelfNames.getValue(record.category)
-                val categoryId = (categories.firstOrNull { it.name.contains(shelfName) }
-                    ?: categories.getOrNull(record.category.ordinal)
-                    ?: categories.firstOrNull())?.categoryId
-                if (categoryId == null) {
-                    Log.w(API_LOG_TAG, "createMemory skipped: listCategories returned no categories")
-                    return@launch
+                val audio = withContext(Dispatchers.IO) { photoStore.importAudio(uri) }
+                imported = audio
+                if (finished) {
+                    audio.file.delete()
+                } else {
+                    val replaced = draft.value.audio
+                    draft.update { it.copy(audio = audio) }
+                    withContext(Dispatchers.IO) { replaced?.file?.delete() }
                 }
-                MemoryApi.createMemory(
-                    title = record.title,
-                    content = listOfNotNull(record.summary, record.background).joinToString("\n\n"),
-                    categoryId = categoryId,
-                    emotionContext = record.feeling.orEmpty(),
-                    recordedYear = record.recordedYear,
-                    visibility = "public",
-                )
-                Log.i(API_LOG_TAG, "createMemory OK")
-            } catch (error: MemoryApiException) {
-                Log.w(API_LOG_TAG, "createMemory failed: HTTP ${error.statusCode}")
-            } catch (error: Exception) {
-                Log.w(API_LOG_TAG, "createMemory failed: ${error::class.java.simpleName}")
+            } catch (_: IOException) {
+                notices.trySend(DraftNotice(R.string.post_audio_error))
+            } catch (_: RuntimeException) {
+                imported?.file?.delete()
+                notices.trySend(DraftNotice(R.string.post_audio_error))
+            } finally {
+                draft.update { it.copy(processing = false) }
             }
         }
+    }
+
+    fun removeAudio() {
+        if (finished) return
+        val audio = draft.value.audio ?: return
+        draft.update { it.copy(audio = null) }
+        audio.file.delete()
     }
 
     fun discard() {
@@ -216,6 +209,7 @@ internal class PostDraftViewModel(
         finished = true
         draft.value.photos.forEach { it.localFile?.delete() }
         draft.value.thumbnail?.localFile?.delete()
+        draft.value.audio?.file?.delete()
         savedState.remove<String>(PENDING_TARGET)
         savedState.remove<Uri>(PENDING_CAPTURE)?.let(photoStore::deleteCapture)
     }
@@ -223,13 +217,6 @@ internal class PostDraftViewModel(
     override fun onCleared() = discard()
 
     private companion object {
-        const val API_LOG_TAG = "MemoryApi"
-        val ShelfNames = mapOf(
-            MemoryCategory.DRINK to "飲み物",
-            MemoryCategory.SNACK to "スナック",
-            MemoryCategory.CAN to "缶詰",
-            MemoryCategory.DELIVERY to "お届け",
-        )
         const val PENDING_CAPTURE = "marketPendingCapture"
         const val PENDING_TARGET = "marketPendingPhotoTarget"
     }

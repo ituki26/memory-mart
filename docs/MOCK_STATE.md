@@ -339,3 +339,23 @@
 - `drawable-nodpi/logo_memory_mart.png` は1511×1041px。完全に透明な外周は左184px、上204px、右166px、下278px。紹介では画像枠の下の余白を0dpとしても、幅160dpでロゴの図柄の下に約29dpの透明域が残る。両画面のロゴ下の余白は引き続き `BrandBlock` の `logoGap` で指定する。
 - 入店の通常・幅320dp・高さ560dp・フォント1.3倍と、紹介ヒーローの通常・幅320dp・フォント1.3倍を個別のプレビューで確認できる。
 
+
+# MemoryApi の組み込み
+
+`data/api/MemoryApi.kt`（Azure のバックエンド。制作者が追加したファイルで、内容は変更しない）の関数を、すべてアプリから使う。AGENTS.md 第12章の「ネットワーク・新規依存を追加しない」に対して、制作者の指示で例外とする。依存に OkHttp 4.12.0 を追加（Android Studio で Sync が必要）。
+
+| 画面・ボタン | MemoryApi |
+|---|---|
+| ホームの一覧、引っ張って更新、起動時、ログイン・ログアウト時 | `listMemories`、`listCategories`、`getDownloadLinks`（写真・音声を `cacheDir/api_media/` に保存） |
+| 出品する（写真と音声があるとき） | `saveMemory`（内部で `createMemory` → `requestUploadUrls` → アップロード → `verifyMemory`） |
+| 出品する（それ以外） | `createMemory`（写真だけのアップロードは、MemoryApi の公開関数では行えない） |
+| 削除 | `deleteMemory` |
+| さがす（キーワードの検索結果） | `searchMemories`（棚を1つ選んでいるときは、その `categoryId` を渡す）。サンプルの記憶は従来どおり端末内で検索する。 |
+| 記憶詳細の音声 | `getDownloadLinks` で保存した音声を `MediaPlayer` で再生（デモ表示なし） |
+
+- `data/repository/ApiPostRepository.kt`：`InMemoryPostRepository` を包む `PostRepository`。`AppGraph.posts` はこれを返す。いいね・コメント・お知らせは従来どおりインメモリ。
+- `data/api/ApiMemoryMapper.kt`：API の記憶を `MarketPost` に変換。投稿IDは `api-<memoryId>`。カテゴリは名前（飲み物／スナック／缶詰／お届け、または英語）で、合わなければ一覧の順で4つの棚に対応させる。図案は棚の中から memoryId で決める。ほかの人の出品者名は「MemoryMart の利用者」。
+- 出品画面に「音声」欄（任意、端末の音声ファイルを選ぶ）を追加。`PostDraft.audio`、`PhotoStore.importAudio()`。
+- 公開範囲は `public` で送る。
+- ログインしていないときは、`MemoryApi` が匿名ログインしてトークンを得る。`FirebaseAuthRepository` は匿名ユーザーをゲストとして扱う（`currentUser` は null、Firestore のユーザー記録もしない）。
+- Logcat のタグ `MemoryApi` に、関数ごとの成否と HTTP ステータスだけを出す（記憶の本文・トークンは出さない）。

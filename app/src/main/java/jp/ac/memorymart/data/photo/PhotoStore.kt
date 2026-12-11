@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import jp.ac.memorymart.data.model.MemoryPhoto
+import jp.ac.memorymart.data.model.PostAudio
 
 internal class PhotoStore(context: Context) {
     private val app = context.applicationContext
@@ -49,6 +50,22 @@ internal class PhotoStore(context: Context) {
             }
         } finally {
             source.delete()
+        }
+    }
+
+    /** Copies a picked audio file into the app's storage, for 出品 (MemoryApi.saveMemory). */
+    fun importAudio(uri: Uri): PostAudio {
+        val type = app.contentResolver.getType(uri)?.takeIf { it.startsWith("audio/") } ?: "audio/mpeg"
+        val output = newFile(photoDirectory, ".audio")
+        var completed = false
+        try {
+            val input = app.contentResolver.openInputStream(uri) ?: throw IOException()
+            input.use { read -> output.outputStream().use { write -> read.copyTo(write) } }
+            if (output.length() == 0L) throw IOException()
+            completed = true
+            return PostAudio(output, type)
+        } finally {
+            if (!completed) output.delete()
         }
     }
 
