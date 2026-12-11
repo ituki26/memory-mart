@@ -1,9 +1,7 @@
 package jp.ac.memorymart.data
 
 import android.content.Context
-import java.io.File
 import jp.ac.memorymart.R
-import jp.ac.memorymart.data.api.MemoryApi
 import jp.ac.memorymart.data.auth.AuthCurrentUserProvider
 import jp.ac.memorymart.data.auth.AuthRepository
 import jp.ac.memorymart.data.auth.CurrentUserProvider
@@ -15,8 +13,6 @@ import jp.ac.memorymart.data.dialogue.StaticDialogueProvider
 import jp.ac.memorymart.data.memory.FirestoreUserMemoryRepository
 import jp.ac.memorymart.data.memory.UnavailableUserMemoryRepository
 import jp.ac.memorymart.data.memory.UserMemoryRepository
-import jp.ac.memorymart.data.model.Seller
-import jp.ac.memorymart.data.repository.ApiPostRepository
 import jp.ac.memorymart.data.repository.CommentRepository
 import jp.ac.memorymart.data.repository.InMemoryNotificationRepository
 import jp.ac.memorymart.data.repository.InMemoryPostRepository
@@ -29,8 +25,6 @@ import jp.ac.memorymart.data.sample.SamplePosts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -53,20 +47,7 @@ object AppGraph {
             }
         }
     }
-    private val apiPosts by lazy {
-        ApiPostRepository(
-            local = marketStore,
-            photoCacheDir = File(appCacheDir, "api_photos"),
-            communitySeller = Seller(id = "api-community", displayName = communityName, bio = ""),
-            enabled = { firebaseEnabled && MemoryApi.isSignedIn() },
-        ).also { repo ->
-            // Load the server's memories at start and whenever the signed-in account changes.
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                auth.currentUser.map { it?.uid }.distinctUntilChanged().collect { repo.sync() }
-            }
-        }
-    }
-    val posts: PostRepository get() = apiPosts
+    val posts: PostRepository get() = marketStore
     val comments: CommentRepository get() = marketStore.comments
     internal val notifications: NotificationRepository by lazy {
         InMemoryNotificationRepository(marketStartedAt, MarketSettings.SEED_MY_SAMPLE_POSTS)
@@ -91,8 +72,6 @@ object AppGraph {
     }
 
     private var installed = false
-    private var appCacheDir = File(System.getProperty("java.io.tmpdir") ?: ".")
-    private var communityName = ""
 
     fun install(context: Context) {
         if (installed) return
@@ -101,8 +80,6 @@ object AppGraph {
             auth = FirebaseAuthRepository()
         }
         currentUser = AuthCurrentUserProvider(auth, firebaseEnabled, context.getString(R.string.market_comment_me))
-        appCacheDir = context.cacheDir
-        communityName = context.getString(R.string.market_api_community_seller)
         installed = true
     }
 }

@@ -419,8 +419,6 @@
     <string name="market_all_comments">すべてのコメントを見る（%1$d）</string>
     <string name="market_write_comment">コメントを書く…</string>
     <string name="market_comment_me">あなた</string>
-    <!-- MemoryApi から届いた、ほかの人の記憶の出品者名。 -->
-    <string name="market_api_community_seller">MemoryMart の利用者</string>
     <string name="market_comment_delete">削除</string>
     <string name="market_comment_delete_description">コメントを削除</string>
     <string name="market_comment_delete_confirm">このコメントを削除しますか？</string>
